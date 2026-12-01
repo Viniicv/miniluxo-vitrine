@@ -35,14 +35,86 @@ export default function CartDrawer({
   const [delivery, setDelivery] = useState(
     'Retirada na Loja (Av. Acrísio Cruz, 204)'
   );
+
+  // Dados do endereço
+  const [cep, setCep] = useState('');
+  const [street, setStreet] = useState('');
+  const [number, setNumber] = useState('');
+  const [neighborhood, setNeighborhood] = useState('');
+  const [complement, setComplement] = useState('');
+  const [cepLoading, setCepLoading] = useState(false);
+  const [cepError, setCepError] = useState('');
+
   const [payment, setPayment] = useState('Pix');
   const [consultant, setConsultant] = useState('Atendimento Geral');
   const [busy, setBusy] = useState(false);
+
+  const isDelivery = delivery === 'Entrega Motoboy';
 
   const total = items.reduce(
     (a, i) => a + i.product.price * i.quantity,
     0
   );
+
+  // Consulta automática do CEP pelo ViaCEP
+  async function searchCep(value: string) {
+    const cleanCep = value.replace(/\D/g, '');
+
+    if (cleanCep.length !== 8) return;
+
+    setCepLoading(true);
+    setCepError('');
+
+    try {
+      const response = await fetch(
+        `https://viacep.com.br/ws/${cleanCep}/json/`
+      );
+
+      if (!response.ok) {
+        throw new Error('Não foi possível consultar o CEP.');
+      }
+
+      const data = await response.json();
+
+      if (data.erro) {
+        setStreet('');
+        setNeighborhood('');
+        setCepError('CEP não encontrado.');
+        return;
+      }
+
+      setStreet(data.logradouro || '');
+      setNeighborhood(data.bairro || '');
+
+      // Se o CEP retornar cidade/UF, podem ser úteis
+      // posteriormente para cálculo de frete.
+    } catch {
+      setCepError('Erro ao consultar CEP. Preencha o endereço manualmente.');
+    } finally {
+      setCepLoading(false);
+    }
+  }
+
+  // Digitação do CEP
+  function handleCepChange(value: string) {
+    const digits = value.replace(/\D/g, '').slice(0, 8);
+
+    const formatted =
+      digits.length > 5
+        ? `${digits.slice(0, 5)}-${digits.slice(5)}`
+        : digits;
+
+    setCep(formatted);
+    setCepError('');
+
+    // Limpa endereço anterior ao trocar CEP
+    setStreet('');
+    setNeighborhood('');
+
+    if (digits.length === 8) {
+      searchCep(digits);
+    }
+  }
 
   async function checkout() {
     if (!name.trim() || !phone.trim()) {
@@ -52,14 +124,31 @@ export default function CartDrawer({
 
     if (!items.length) return;
 
-    setBusy(true);
+    if (
+      isDelivery &&
+      (!cep.trim() ||
+        cep.replace(/\D/g, '').length !== 8 ||
+        !street.trim() ||
+        !number.trim() ||
+        !neighborhood.trim())
+    ) {
+      alert('Preencha corretamente o CEP, rua, número e bairro.');
+      return;
+    }
 
-    // Abre a janela antes do await para evitar bloqueio de popup
-    const whatsappWindow = window.open(
-      '',
-      '_blank',
-      'noopener,noreferrer'
-    );
+    const deliveryDetails = isDelivery
+      ? `Entrega Motoboy | CEP: ${cep} | Rua: ${street}, Nº ${number} | Bairro: ${neighborhood}${complement ? ` | Complemento: ${complement}` : ''} | Frete a combinar`
+      : delivery;
+
+    const selectedConsultant =
+      consultants[consultant as keyof typeof consultants];
+
+    if (!selectedConsultant) {
+      alert('O WhatsApp da consultora não está configurado.');
+      return;
+    }
+
+    setBusy(true);
 
     try {
       // Registrar reserva no Supabase
@@ -68,7 +157,7 @@ export default function CartDrawer({
           customer_name: name,
           customer_phone: phone,
           baby_info: baby || null,
-          delivery,
+          delivery: deliveryDetails,
           payment,
           consultant,
           status: 'RESERVADO',
@@ -94,13 +183,11 @@ export default function CartDrawer({
       const lines = items
         .map(
           (i) =>
-            `• ${i.product.name} | Tam: ${i.size} | ${i.quantity}x | ${money(
-              i.product.price * i.quantity
-            )}`
+            `• ${i.product.name} | Tam: ${i.size} | ${i.quantity}x | ${money(i.product.price * i.quantity)}`
         )
         .join('\n');
 
-      // Mensagem completa
+      // Mensagem do pedido
       const msg = `Olá! Quero reservar na Mini Luxo Baby Store.
 
 Cliente: ${name}
@@ -108,48 +195,34 @@ WhatsApp: ${phone}${baby ? `\nBebê: ${baby}` : ''}
 
 ${lines}
 
-Total: ${money(total)}
-Entrega: ${delivery}
+Total dos produtos: ${money(total)}
+${
+  isDelivery
+    ? `\nENTREGA MOTOBOY:\nCEP: ${cep}\nRua: ${street}\nNúmero: ${number}\nBairro: ${neighborhood}${complement ? `\nComplemento: ${complement}` : ''}\nFrete: A combinar com a consultora`
+    : `\nRetirada: ${delivery}`
+}
+
 Pagamento: ${payment}
 Consultora: ${consultant}
 
 Aguardo confirmação!`;
 
-      const selectedConsultant =
-        consultants[consultant as keyof typeof consultants];
+      const encodedMessage = encodeURIComponent(msg);
 
       let target = '';
 
-      if (consultant === 'Consultora Daniela') {
-        target = `${selectedConsultant}&text=${encodeURIComponent(msg)}`;
+      if (selectedConsultant.startsWith('http')) {
+        target = `${selectedConsultant}&text=${encodedMessage}`;
       } else {
-        const number = selectedConsultant.replace(/\D/g, '');
-
-        if (!number) {
-          throw new Error(
-            'O WhatsApp do Atendimento Geral não está configurado.'
-          );
-        }
-
-        target = `https://wa.me/${number}?text=${encodeURIComponent(msg)}`;
+        target = `https://wa.me/${selectedConsultant.replace(/\D/g, '')}?text=${encodedMessage}`;
       }
 
-      // Direcionar ao WhatsApp escolhido
-      if (whatsappWindow) {
-        whatsappWindow.location.href = target;
-      } else {
-        window.location.href = target;
-      }
+      window.open(target, '_blank', 'noopener,noreferrer');
 
       onClear();
       onClose();
     } catch (e: any) {
-      if (whatsappWindow) whatsappWindow.close();
-
-      alert(
-        e?.message ||
-          'Não foi possível reservar. Tente novamente.'
-      );
+      alert(e?.message || 'Não foi possível reservar. Tente novamente.');
     } finally {
       setBusy(false);
     }
@@ -209,7 +282,6 @@ Aguardo confirmação!`;
                     {money(i.product.price * i.quantity)}
                   </p>
 
-                  {/* Quantidade */}
                   <div className="mt-2 flex items-center gap-3">
                     <button
                       onClick={() =>
@@ -265,23 +337,107 @@ Aguardo confirmação!`;
             />
 
             {/* Entrega */}
-            <label className="block text-xs text-slate-500">
+            <label className="text-xs text-slate-500">
               Entrega
             </label>
 
             <select
               value={delivery}
-              onChange={(e) => setDelivery(e.target.value)}
+              onChange={(e) => {
+                setDelivery(e.target.value);
+
+                if (e.target.value !== 'Entrega Motoboy') {
+                  setCep('');
+                  setStreet('');
+                  setNumber('');
+                  setNeighborhood('');
+                  setComplement('');
+                  setCepError('');
+                }
+              }}
               className="w-full rounded-xl border p-3 text-sm"
             >
-              <option>
+              <option value="Retirada na Loja (Av. Acrísio Cruz, 204)">
                 Retirada na Loja (Av. Acrísio Cruz, 204)
               </option>
-              <option>Entrega Motoboy</option>
+
+              <option value="Entrega Motoboy">
+                Entrega Motoboy
+              </option>
             </select>
 
+            {/* Endereço para motoboy */}
+            {isDelivery && (
+              <div className="space-y-3 rounded-xl border border-[#00A8D6]/20 bg-[#00A8D6]/5 p-3">
+                <p className="text-sm font-semibold text-slate-700">
+                  Endereço para entrega
+                </p>
+
+                {/* CEP */}
+                <div>
+                  <input
+                    value={cep}
+                    onChange={(e) => handleCepChange(e.target.value)}
+                    onBlur={() => searchCep(cep)}
+                    placeholder="CEP *"
+                    inputMode="numeric"
+                    maxLength={9}
+                    className="w-full rounded-xl border bg-white p-3 text-sm outline-none focus:border-luxo-blue"
+                  />
+
+                  {cepLoading && (
+                    <p className="mt-1 text-xs text-slate-500">
+                      Consultando CEP...
+                    </p>
+                  )}
+
+                  {cepError && (
+                    <p className="mt-1 text-xs text-red-500">
+                      {cepError}
+                    </p>
+                  )}
+                </div>
+
+                {/* Rua */}
+                <input
+                  value={street}
+                  onChange={(e) => setStreet(e.target.value)}
+                  placeholder="Rua / Avenida *"
+                  className="w-full rounded-xl border bg-white p-3 text-sm outline-none focus:border-luxo-blue"
+                />
+
+                {/* Número */}
+                <input
+                  value={number}
+                  onChange={(e) => setNumber(e.target.value)}
+                  placeholder="Número *"
+                  className="w-full rounded-xl border bg-white p-3 text-sm outline-none focus:border-luxo-blue"
+                />
+
+                {/* Bairro */}
+                <input
+                  value={neighborhood}
+                  onChange={(e) => setNeighborhood(e.target.value)}
+                  placeholder="Bairro *"
+                  className="w-full rounded-xl border bg-white p-3 text-sm outline-none focus:border-luxo-blue"
+                />
+
+                {/* Complemento */}
+                <input
+                  value={complement}
+                  onChange={(e) => setComplement(e.target.value)}
+                  placeholder="Complemento (opcional)"
+                  className="w-full rounded-xl border bg-white p-3 text-sm outline-none focus:border-luxo-blue"
+                />
+
+                <p className="text-xs text-slate-500">
+                  O valor da entrega será confirmado pela consultora.
+                </p>
+              </div>
+            )}
+
             {/* Pagamento */}
-            <label className="block text-xs text-slate-500">
+            <label className="text-xs text-slate-500">
               Pagamento
             </label>
 
@@ -296,7 +452,7 @@ Aguardo confirmação!`;
             </select>
 
             {/* Consultora */}
-            <label className="block text-xs text-slate-500">
+            <label className="text-xs text-slate-500">
               Escolha sua consultora
             </label>
 
@@ -314,9 +470,15 @@ Aguardo confirmação!`;
 
           {/* Total */}
           <div className="flex justify-between text-lg font-bold">
-            <span>Total</span>
+            <span>Total dos produtos</span>
             <span className="text-luxo-blue">{money(total)}</span>
           </div>
+
+          {isDelivery && (
+            <p className="text-center text-xs text-slate-500">
+              Frete não incluso. Valor a confirmar com a consultora.
+            </p>
+          )}
 
           {/* Finalizar */}
           <button
