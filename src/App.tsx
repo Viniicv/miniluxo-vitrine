@@ -28,7 +28,6 @@ export default function App() {
   const [category, setCategory] = useState('Todos');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [drawer, setDrawer] = useState(false);
-  const [admin, setAdmin] = useState(window.location.pathname === '/admin');
   const [adminSession, setAdminSession] = useState(
     window.location.pathname === '/admin'
   );
@@ -44,7 +43,6 @@ export default function App() {
       setAdmin(isAdmin);
 
       if (isAdmin) {
-        setAdminSession(true);
       }
     };
 
@@ -57,7 +55,6 @@ export default function App() {
   function backToStore() {
     window.history.pushState({}, '', '/');
     setAdmin(false);
-    setAdminSession(true);
   }
 
   // Acessar o painel pela vitrine
@@ -225,8 +222,6 @@ export default function App() {
         count={count}
         onCart={() => setDrawer(true)}
         onGiftList={() => setGiftOpen(true)}
-        showAdmin={adminSession}
-        onAdmin={goToAdmin}
       />
 
       {/* Hero */}
