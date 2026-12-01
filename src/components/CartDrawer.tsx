@@ -54,6 +54,13 @@ export default function CartDrawer({
 
     setBusy(true);
 
+    // Abre a janela antes do await para evitar bloqueio de popup
+    const whatsappWindow = window.open(
+      '',
+      '_blank',
+      'noopener,noreferrer'
+    );
+
     try {
       // Registrar reserva no Supabase
       if (configured && supabase) {
@@ -83,7 +90,7 @@ export default function CartDrawer({
         if (error) throw error;
       }
 
-      // Montar os produtos do pedido
+      // Produtos do pedido
       const lines = items
         .map(
           (i) =>
@@ -93,7 +100,7 @@ export default function CartDrawer({
         )
         .join('\n');
 
-      // Montar mensagem
+      // Mensagem completa
       const msg = `Olá! Quero reservar na Mini Luxo Baby Store.
 
 Cliente: ${name}
@@ -108,30 +115,41 @@ Consultora: ${consultant}
 
 Aguardo confirmação!`;
 
-      // Definir destino da consultora
-      const selectedConsultant = consultants[consultant as keyof typeof consultants];
+      const selectedConsultant =
+        consultants[consultant as keyof typeof consultants];
 
       let target = '';
 
-      if (selectedConsultant.startsWith('http')) {
-        // Link personalizado da Daniela
-        target = selectedConsultant;
-      } else {
-        // WhatsApp por número
-        target = `https://wa.me/${selectedConsultant.replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`;
-      }
-
-      // Daniela usa link personalizado; as demais usam mensagem pronta
       if (consultant === 'Consultora Daniela') {
         target = `${selectedConsultant}&text=${encodeURIComponent(msg)}`;
+      } else {
+        const number = selectedConsultant.replace(/\D/g, '');
+
+        if (!number) {
+          throw new Error(
+            'O WhatsApp do Atendimento Geral não está configurado.'
+          );
+        }
+
+        target = `https://wa.me/${number}?text=${encodeURIComponent(msg)}`;
       }
 
-      window.open(target, '_blank', 'noopener,noreferrer');
+      // Direcionar ao WhatsApp escolhido
+      if (whatsappWindow) {
+        whatsappWindow.location.href = target;
+      } else {
+        window.location.href = target;
+      }
 
       onClear();
       onClose();
     } catch (e: any) {
-      alert(e?.message || 'Não foi possível reservar. Tente novamente.');
+      if (whatsappWindow) whatsappWindow.close();
+
+      alert(
+        e?.message ||
+          'Não foi possível reservar. Tente novamente.'
+      );
     } finally {
       setBusy(false);
     }
@@ -139,11 +157,13 @@ Aguardo confirmação!`;
 
   return (
     <>
+      {/* Fundo */}
       <div
         className="fixed inset-0 z-40 bg-slate-900/40"
         onClick={onClose}
       />
 
+      {/* Sacola */}
       <aside className="fixed right-0 top-0 z-50 h-dvh w-full max-w-md overflow-y-auto bg-luxo-cream shadow-2xl">
         {/* Cabeçalho */}
         <div className="flex items-center justify-between border-b bg-white p-4">
@@ -189,6 +209,7 @@ Aguardo confirmação!`;
                     {money(i.product.price * i.quantity)}
                   </p>
 
+                  {/* Quantidade */}
                   <div className="mt-2 flex items-center gap-3">
                     <button
                       onClick={() =>
@@ -217,7 +238,7 @@ Aguardo confirmação!`;
             ))
           )}
 
-          {/* Dados para atendimento */}
+          {/* Dados da cliente */}
           <div className="space-y-3 rounded-xl bg-white p-4">
             <h3 className="font-bold">Dados para atendimento</h3>
 
@@ -244,7 +265,7 @@ Aguardo confirmação!`;
             />
 
             {/* Entrega */}
-            <label className="text-xs text-slate-500">
+            <label className="block text-xs text-slate-500">
               Entrega
             </label>
 
@@ -260,7 +281,7 @@ Aguardo confirmação!`;
             </select>
 
             {/* Pagamento */}
-            <label className="text-xs text-slate-500">
+            <label className="block text-xs text-slate-500">
               Pagamento
             </label>
 
@@ -275,5 +296,44 @@ Aguardo confirmação!`;
             </select>
 
             {/* Consultora */}
-            <label className="text-xs text-slate-500">
+            <label className="block text-xs text-slate-500">
               Escolha sua consultora
+            </label>
+
+            <select
+              value={consultant}
+              onChange={(e) => setConsultant(e.target.value)}
+              className="w-full rounded-xl border p-3 text-sm"
+            >
+              <option>Atendimento Geral</option>
+              <option>Consultora Gaby</option>
+              <option>Consultora Eduarda</option>
+              <option>Consultora Daniela</option>
+            </select>
+          </div>
+
+          {/* Total */}
+          <div className="flex justify-between text-lg font-bold">
+            <span>Total</span>
+            <span className="text-luxo-blue">{money(total)}</span>
+          </div>
+
+          {/* Finalizar */}
+          <button
+            disabled={!items.length || busy}
+            onClick={checkout}
+            className="w-full rounded-xl bg-luxo-blue py-4 font-bold text-white transition hover:opacity-90 disabled:opacity-50"
+          >
+            {busy ? 'Reservando…' : 'Finalizar no WhatsApp'}
+          </button>
+
+          <p className="text-center text-[10px] text-slate-500">
+            {configured
+              ? 'Reserva de estoque e registro de pedido habilitados.'
+              : 'Modo demonstração: pedido não será registrado no banco.'}
+          </p>
+        </div>
+      </aside>
+    </>
+  );
+}
