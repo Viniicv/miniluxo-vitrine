@@ -328,6 +328,15 @@ export default function App() {
           <p className="text-xs text-slate-400">
             Atendimento personalizado • Mini Luxo Baby Store • Av. Acrísio Cruz, 204
           </p>
+
+          {/* Acesso administrativo discreto */}
+          <button
+            type="button"
+            onClick={goToAdmin}
+            className="mt-3 text-[10px] text-slate-400/70 transition hover:text-slate-600"
+          >
+            Área da Loja
+          </button>
         </footer>
       </main>
 
