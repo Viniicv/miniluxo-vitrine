@@ -1,0 +1,39 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  color: #334155;
+  background: #FAF8F2;
+  font-synthesis: none;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+
+button, input, select {
+  font: inherit;
+}
+
+button {
+  transition: all .18s ease;
+}
+
+.font-display {
+  font-family: 'Playfair Display', serif;
+}
+
+::selection {
+  background: #00A8D6;
+  color: white;
+}
+
+html {
+  scroll-behavior: smooth;
+}
