@@ -28,7 +28,7 @@ export default function App() {
   const [category, setCategory] = useState('Todos');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [drawer, setDrawer] = useState(false);
-  const [adminSession, setAdminSession] = useState(
+  const [isAdmin, setIsAdmin] = useState(
     window.location.pathname === '/admin'
   );
   const [quick, setQuick] = useState<Product | null>(null);
@@ -39,11 +39,7 @@ export default function App() {
   // Reconhece o endereço /admin e mudanças de navegação
   useEffect(() => {
     const handleNavigation = () => {
-      const isAdmin = window.location.pathname === '/admin';
-      setAdmin(isAdmin);
-
-      if (isAdmin) {
-      }
+      setIsAdmin(window.location.pathname === '/admin');
     };
 
     window.addEventListener('popstate', handleNavigation);
@@ -51,17 +47,16 @@ export default function App() {
     return () => window.removeEventListener('popstate', handleNavigation);
   }, []);
 
-  // Voltar para a loja mantendo a sessão administrativa de navegação
+  // Voltar para a loja
   function backToStore() {
     window.history.pushState({}, '', '/');
-    setAdmin(false);
+    setIsAdmin(false);
   }
 
   // Acessar o painel pela vitrine
   function goToAdmin() {
     window.history.pushState({}, '', '/admin');
-    setAdmin(true);
-    setAdminSession(true);
+    setIsAdmin(true);
   }
 
   // Detecta montagem de lista através do link
@@ -205,7 +200,7 @@ export default function App() {
   }
 
   // Painel administrativo: endereço reservado /admin
-  if (admin) {
+  if (isAdmin) {
     return (
       <AdminPanel
         onBack={backToStore}
